@@ -89,6 +89,31 @@ describe("popup, layout A", () => {
     expect(menu!.textContent).toContain("Sign out");
   });
 
+  it("the Safari build, sold through the App Store, links nowhere that sells a plan", async () => {
+    // Apple takes it as a free companion app (3.1.3(f)) only if nothing in it
+    // leads to buying. The web app has Billing and the marketing site Pricing,
+    // so a saved row is plain, Open dosya and About are gone, and Help is the
+    // extension's own help article. Rejected under 3.1.1 on 2026-10-27.
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15",
+    );
+    try {
+      sendMock.mockImplementation(async (m: { type: string }) => (m.type === "get-state" ? signedIn : { ok: true }));
+      await mount();
+      expect(el.querySelectorAll("a[title='Open in dosya']")).toHaveLength(0);
+      expect(el.textContent).toContain("golden-hour-field.jpg");
+      expect(el.textContent).not.toContain("Open dosya");
+      await click("Settings");
+      const menu = el.querySelector("[role=menu]");
+      const links = Object.fromEntries(
+        Array.from(menu!.querySelectorAll("a")).map((a) => [a.textContent?.trim(), a.getAttribute("href")]),
+      );
+      expect(links).toEqual({ Help: "https://help.dosya.dev/extension/save-from-browser" });
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
   it("settings carries an Animations switch that writes the preference", async () => {
     sendMock.mockImplementation(async (m: { type: string }) => (m.type === "get-state" ? signedIn : { ok: true }));
     await mount();

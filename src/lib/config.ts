@@ -27,3 +27,16 @@ export function currentClient(env: { target: string; userAgent: string } = {
   if (/\bSafari\//.test(env.userAgent) && !/\bChrome\//.test(env.userAgent)) return "safari";
   return "chrome";
 }
+
+/**
+ * Whether this copy ships through the Mac App Store. Apple accepts it as a free
+ * companion to a web service (guideline 3.1.3(f)) only if nothing in it leads
+ * to buying: no plan names or prices, no upgrade prompts, no links into the web
+ * app or the marketing site, where Billing and Pricing live.
+ */
+export function isAppStoreBuild(client: Client = currentClient()): boolean {
+  return client === "safari";
+}
+
+/** The help article for the extension itself, which links to no plans. */
+export const EXTENSION_HELP_URL = "https://help.dosya.dev/extension/save-from-browser";

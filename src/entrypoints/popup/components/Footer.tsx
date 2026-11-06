@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Settings } from "lucide-react";
 import type { PopupState } from "../../../lib/messages";
-import { SITE_BASE } from "../../../lib/config";
+import { EXTENSION_HELP_URL, SITE_BASE, isAppStoreBuild } from "../../../lib/config";
 
 function isToday(ts: number): boolean {
   const d = new Date(ts); const now = new Date();
@@ -10,6 +10,8 @@ function isToday(ts: number): boolean {
 
 export default function Footer({ state, onSignOut, onToggleAnimations }: { state: PopupState; onSignOut: () => void; onToggleAnimations: (on: boolean) => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // The App Store build stays off the marketing site, whose pages lead to Pricing.
+  const appStore = isAppStoreBuild();
   const savedToday = state.recent.filter((i) => i.state === "done" && isToday(i.createdAt)).length;
   const waiting = state.waiting + state.queued;
   const label = waiting > 0 ? `${savedToday} saved today · ${waiting} waiting` : `${savedToday} saved today`;
@@ -29,7 +31,7 @@ export default function Footer({ state, onSignOut, onToggleAnimations }: { state
         <div role="menu" className="absolute bottom-full right-3.5 mb-1 bg-white border border-[#e4e4e4] rounded-[10px] shadow-lg py-1 min-w-[140px]">
           <a
             role="menuitem"
-            href={`${SITE_BASE}/help/`}
+            href={appStore ? EXTENSION_HELP_URL : `${SITE_BASE}/help/`}
             target="_blank"
             rel="noreferrer"
             onClick={() => setMenuOpen(false)}
@@ -37,16 +39,18 @@ export default function Footer({ state, onSignOut, onToggleAnimations }: { state
           >
             Help
           </a>
-          <a
-            role="menuitem"
-            href={`${SITE_BASE}/about/`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => setMenuOpen(false)}
-            className="block px-3 py-1.5 no-underline text-[#181818]"
-          >
-            About
-          </a>
+          {!appStore && (
+            <a
+              role="menuitem"
+              href={`${SITE_BASE}/about/`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setMenuOpen(false)}
+              className="block px-3 py-1.5 no-underline text-[#181818]"
+            >
+              About
+            </a>
+          )}
           <button
             type="button"
             role="menuitemcheckbox"

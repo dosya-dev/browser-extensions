@@ -15,6 +15,10 @@ function show(enabled, useSettingsInsteadOfPreferences) {
     }
 }
 
+function showManualSteps() {
+    document.body.classList.add('manual-steps');
+}
+
 function openPreferences() {
     webkit.messageHandlers.controller.postMessage("open-preferences");
 }

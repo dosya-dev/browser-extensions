@@ -1,7 +1,7 @@
 import type React from "react";
 import { FileText, Image as ImageIcon, Check, RefreshCw, Link2 } from "lucide-react";
 import type { SaveItem } from "../../../lib/messages";
-import { APP_BASE } from "../../../lib/config";
+import { APP_BASE, isAppStoreBuild } from "../../../lib/config";
 
 function relativeTime(ts: number): string {
   const diffMs = Date.now() - ts;
@@ -15,10 +15,11 @@ function relativeTime(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-/** A saved row opens the file in dosya; rows still in flight are plain. */
+/** A saved row opens the file in dosya; rows still in flight are plain, and so
+ *  is every row in the App Store build, since the web app sells plans. */
 function Body({ item, retryable, children }: { item: SaveItem; retryable: boolean; children: React.ReactNode }) {
   const cls = "flex items-center gap-2.5 flex-grow min-w-0";
-  if (item.state !== "done" || !item.fileId || retryable) return <div className={cls}>{children}</div>;
+  if (item.state !== "done" || !item.fileId || retryable || isAppStoreBuild()) return <div className={cls}>{children}</div>;
   return (
     <a href={fileViewUrl(item.fileId)} target="_blank" rel="noreferrer" title="Open in dosya" className={`${cls} group no-underline text-inherit rounded-lg -my-1 py-1 -ml-1 pl-1 pr-1 transition-colors hover:bg-[#f0f0ee] focus-visible:bg-[#f0f0ee] outline-none`}>
       {children}
@@ -81,7 +82,9 @@ export default function RecentSaves({ items, onCopyLink, onRetry }: { items: Sav
     <>
       <div className="flex items-center px-3.5 pt-1.5 pb-1">
         <span className="text-[11px] text-[#6b6b6b] uppercase tracking-[0.06em] flex-grow">Recent saves</span>
-        <a href={`${APP_BASE}/files`} target="_blank" rel="noreferrer" className="text-[11px] font-medium no-underline text-[#15803d]">Open dosya</a>
+        {!isAppStoreBuild() && (
+          <a href={`${APP_BASE}/files`} target="_blank" rel="noreferrer" className="text-[11px] font-medium no-underline text-[#15803d]">Open dosya</a>
+        )}
       </div>
       <div className="flex-grow overflow-auto px-2 flex flex-col gap-0.5">
         {items.map((item) => (
