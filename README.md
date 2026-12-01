@@ -1,5 +1,7 @@
 # Save to dosya (browser extension)
 
+dosya.dev is cloud storage for photographers, video editors and small teams who work with large files, with no download fees.
+
 A browser extension for [dosya.dev](https://dosya.dev) that saves an image, a
 text selection or a screenshot from the current page into a folder in the
 user's dosya account, from a right-click menu, a keyboard shortcut, or the
