@@ -10,6 +10,12 @@
  * Drawn with two inline elements and a transition rather than a stylesheet, so
  * it cannot inherit or disturb anything the host page has styled, and it is
  * removed the moment it finishes.
+ *
+ * The tile is always a plain one, never the capture itself. It sits in the
+ * host page's DOM, where every script on the page can read it, and a preview
+ * there handed the page a copy of what was saved: a screenshot of the visible
+ * tab, or an image the page itself could not fetch (Strix 2026-12-01). The
+ * preview stays in extension storage and the popup.
  */
 export const FLY_MS = 900;
 const TILE_W = 160;
@@ -20,8 +26,6 @@ const TARGET_INSET_Y = 34;
 export const MARKER = "data-dosya-save";
 
 export interface FlyOptions {
-  /** The capture, as a data URL. Absent for a text selection, which flies as a plain tile. */
-  thumb?: string;
   /** Viewport, injectable because jsdom reports zero for both. */
   width?: number;
   height?: number;
@@ -52,9 +56,7 @@ export function flySaveToCorner(doc: Document, opts: FlyOptions = {}): (() => vo
   const tile = doc.createElement("div");
   tile.setAttribute(MARKER, "");
   tile.setAttribute("aria-hidden", "true");
-  const face = opts.thumb
-    ? `background-image:url("${opts.thumb}");background-size:cover;background-position:center;`
-    : "background:linear-gradient(160deg,#2f3136,#5a5d66);";
+  const face = "background:linear-gradient(160deg,#2f3136,#5a5d66);";
   tile.setAttribute(
     "style",
     "position:fixed;z-index:2147483647;pointer-events:none;" +

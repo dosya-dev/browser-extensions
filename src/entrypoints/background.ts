@@ -56,11 +56,11 @@ export default defineBackground(() => {
   }
   /** A save is reported once, whichever of the two offscreen result paths arrives first. */
   const notified = new Set<string>();
-  function notifySaved(itemId: string, filename: string, thumb?: string) {
+  function notifySaved(itemId: string, filename: string) {
     if (notified.has(itemId)) return;
     notified.add(itemId);
     void notify("Saved to dosya", filename);
-    void flyOnPage(itemId, thumb);
+    void flyOnPage(itemId);
   }
   /** The tab each capture came from, noted while its permission grant was live. */
   const captureTabs = new Map<string, number>();
@@ -74,7 +74,7 @@ export default defineBackground(() => {
    * grant has lapsed. Best effort throughout: a tab that cannot take the script
    * (a store page, a PDF) simply shows nothing.
    */
-  async function flyOnPage(itemId: string, thumb?: string) {
+  async function flyOnPage(itemId: string) {
     const noted = captureTabs.get(itemId);
     captureTabs.delete(itemId);
     try {
@@ -85,7 +85,9 @@ export default defineBackground(() => {
         tabId = tab?.id;
       }
       if (typeof tabId !== "number") return;
-      const play = () => browser.tabs.sendMessage(tabId as number, { type: "play-save", thumb });
+      // No preview in the message: the content script draws into the host
+      // page, and nothing derived from the capture belongs there.
+      const play = () => browser.tabs.sendMessage(tabId as number, { type: "play-save" });
       try {
         await play();
       } catch {
@@ -97,13 +99,13 @@ export default defineBackground(() => {
   async function executor(item: SaveItem) {
     if (!uploadDirectly) {
       const r = await uploadViaOffscreen(item, (await loadTokens())?.accessToken ?? null);
-      if (r.kind === "done") notifySaved(item.id, item.filename, item.thumb);
+      if (r.kind === "done") notifySaved(item.id, item.filename);
       return r;
     }
     const keepalive = setInterval(() => { void browser.runtime.getPlatformInfo(); }, 20_000);
     try {
       const r = await runUpload(item, { client, getBlob });
-      if (r.kind === "done") notifySaved(item.id, item.filename, item.thumb);
+      if (r.kind === "done") notifySaved(item.id, item.filename);
       return r;
     } finally { clearInterval(keepalive); }
   }
@@ -175,7 +177,7 @@ export default defineBackground(() => {
     await updateItem(msg.itemId, patch);
     if (patch.state === "done") {
       await deleteBlob(msg.itemId);
-      notifySaved(msg.itemId, item!.filename, item!.thumb);
+      notifySaved(msg.itemId, item!.filename);
     }
     await setBadge(badgeText(await listItems()));
   }

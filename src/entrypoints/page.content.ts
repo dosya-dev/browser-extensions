@@ -14,9 +14,7 @@ export default defineContentScript({
     g.__dosyaPageScript = true;
     browser.runtime.onMessage.addListener((msg: { type?: string }, _sender, sendResponse) => {
       if (msg?.type === "play-save") {
-        const m = msg as { type: string; thumb?: string };
         flySaveToCorner(document, {
-          thumb: m.thumb,
           reduceMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false,
         });
         sendResponse({ ok: true });
