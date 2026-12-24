@@ -17,7 +17,10 @@ export function imageFilename(url: string, contentType: string | null, pageTitle
   return `${safeStem(pageTitle)}.${extFromContentType(contentType)}`;
 }
 const two = (n: number) => String(n).padStart(2, "0");
-export function screenshotFilename(pageTitle: string, at: Date): string {
-  return `${safeStem(pageTitle)} ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}.${two(at.getMinutes())}.png`;
+/** Down to the second: a second file of the same name in a folder becomes a new version of the
+ *  first, and one page is often saved more than once. */
+function dated(pageTitle: string, at: Date): string {
+  return `${safeStem(pageTitle)} ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}.${two(at.getMinutes())}.${two(at.getSeconds())}`;
 }
-export function selectionFilename(pageTitle: string): string { return `${safeStem(pageTitle)}.txt`; }
+export function screenshotFilename(pageTitle: string, at: Date): string { return `${dated(pageTitle, at)}.png`; }
+export function selectionFilename(pageTitle: string, at: Date): string { return `${dated(pageTitle, at)}.txt`; }

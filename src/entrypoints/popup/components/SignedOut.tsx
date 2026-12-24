@@ -6,7 +6,14 @@ import { APP_BASE } from "../../../lib/config";
 
 const API_ORIGINS = ["https://api.dosya.dev/*", "https://app.dosya.dev/*"];
 
-export default function SignedOut() {
+/** Signing in with another account clears this computer, so it is said before. */
+function unsentWords(n: number): string {
+  return n === 1
+    ? "1 save on this computer was not sent yet. Sign in with the account that made it. Another account deletes it."
+    : `${n} saves on this computer were not sent yet. Sign in with the account that made them. Another account deletes them.`;
+}
+
+export default function SignedOut({ unsent = 0 }: { unsent?: number }) {
   const [denied, setDenied] = useState(false);
   // A temporary Firefox load grants no host permissions, so the two dosya origins are asked
   // for here. The request must be the first thing the click does: it needs the user gesture.
@@ -53,6 +60,7 @@ export default function SignedOut() {
           </li>
         </ul>
         <div className="flex-grow" />
+        {unsent > 0 && <p className="m-0 px-3 py-2 rounded-[10px] bg-[#fff7ed] text-[#9a3412] text-xs">{unsentWords(unsent)}</p>}
         <button
           type="button"
           onClick={onSignIn}

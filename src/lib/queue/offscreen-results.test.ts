@@ -18,7 +18,7 @@ describe("applyOffscreenMessage", () => {
   });
   it("fails terminally on a non-retryable failure", () => {
     expect(applyOffscreenMessage(row(), { type: "upload-failed", itemId: "1", status: -1, message: "Upload refused (415)", retryAfterS: null }, 100))
-      .toEqual({ state: "failed", message: "Upload refused (415)" });
+      .toEqual({ state: "failed", message: "Upload refused (415)", toldAt: 0 });
   });
   it("ignores a failure for a row that is no longer uploading", () => {
     expect(applyOffscreenMessage(row({ state: "queued" }), { type: "upload-failed", itemId: "1", status: -1, message: "x", retryAfterS: null }, 100)).toBeNull();

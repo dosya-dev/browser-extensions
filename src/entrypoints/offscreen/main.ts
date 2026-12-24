@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
-import { createClient } from "../../lib/api/client";
-import { runUpload, type UploadResult } from "../../lib/upload/one-shot";
+import { backoffMs, runUpload, type UploadResult } from "../../lib/upload/one-shot";
+import { clientForItem } from "../../lib/upload/own-client";
 import { getItem, getBlob } from "../../lib/store/items";
 import type { Message } from "../../lib/messages";
 
@@ -18,7 +18,7 @@ browser.runtime.onMessage.addListener((msg: { type?: string; itemId?: string; ac
   const itemId = msg.itemId;
   (async () => {
     let token = msg.accessToken ?? null;
-    const client = createClient({
+    const client = clientForItem(itemId, {
       get: async () => token,
       refresh: async () => { const r = (await browser.runtime.sendMessage({ type: "token-expired" })) as { accessToken: string | null }; token = r.accessToken; return token; },
     });
@@ -32,6 +32,7 @@ browser.runtime.onMessage.addListener((msg: { type?: string; itemId?: string; ac
     // message; the background applies whichever arrives first and ignores the other.
     tell(resultMessage(itemId, result));
     sendResponse(result);
-  })();
+    // Without an answer the save would stand as under way until somebody notices.
+  })().catch(() => sendResponse({ kind: "retry", afterMs: backoffMs(0), message: "Upload interrupted" } satisfies UploadResult));
   return true;
 });

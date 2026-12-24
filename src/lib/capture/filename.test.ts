@@ -9,10 +9,13 @@ describe("filenames", () => {
     expect(imageFilename("https://cdn.x/a/photo", "image/png", "...")).toBe("untitled.png");
   });
   it("screenshot: title, date and time, png", () => {
-    expect(screenshotFilename("Studio lighting", new Date(2026, 9, 7, 9, 5))).toBe("Studio lighting 2026-10-07 09.05.png");
-    expect(screenshotFilename("", new Date(2026, 0, 1, 23, 59))).toBe("untitled 2026-01-01 23.59.png");
+    expect(screenshotFilename("Studio lighting", new Date(2026, 9, 7, 9, 5, 3))).toBe("Studio lighting 2026-10-07 09.05.03.png");
+    expect(screenshotFilename("", new Date(2026, 0, 1, 23, 59))).toBe("untitled 2026-01-01 23.59.00.png");
   });
-  it("selection: title.txt", () => { expect(selectionFilename("Lens rental: terms?")).toBe("Lens rental- terms-.txt"); });
+  it("selection: title, date and time, txt", () => { expect(selectionFilename("Lens rental: terms?", new Date(2026, 9, 7, 9, 5, 3))).toBe("Lens rental- terms- 2026-10-07 09.05.03.txt"); });
+  it("two of the same page in one minute do not share a name, which would put one file over the other", () => {
+    for (const name of [screenshotFilename, selectionFilename]) expect(name("T", new Date(2026, 9, 7, 9, 5, 3))).not.toBe(name("T", new Date(2026, 9, 7, 9, 5, 9)));
+  });
   it("safeStem strips illegal characters, trims, caps at 200", () => {
     expect(safeStem('  a/b\\c:d*e?f"g<h>i|j  ')).toBe("a-b-c-d-e-f-g-h-i-j");
     expect(safeStem("x".repeat(250)).length).toBe(200);

@@ -33,6 +33,11 @@ describe("permissions", () => {
     expect(await takeBlocked(["https://a.com/*"])).toEqual(["https://a.com/*"]);
     expect(await peekBlocked()).toEqual(["https://b.com/*"]);
   });
+  it("keeps every site when several are remembered and taken at the same moment", async () => {
+    await rememberBlocked("https://a.com/x.jpg");
+    await Promise.all([rememberBlocked("https://b.com/y.jpg"), takeBlocked(["https://a.com/*"]), rememberBlocked("https://c.com/z.jpg")]);
+    expect((await peekBlocked()).sort()).toEqual(["https://b.com/*", "https://c.com/*"]);
+  });
   it("requests every pattern in one permission prompt", async () => {
     fakeBrowser.permissions.request = vi.fn(async () => true);
     expect(await requestOrigins(["https://a.com/*", "https://b.com/*"])).toBe(true);

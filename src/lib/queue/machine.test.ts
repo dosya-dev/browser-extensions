@@ -7,7 +7,7 @@ describe("queue machine", () => {
   it("applyResult maps done, retry and failed", () => {
     expect(applyResult(it_("1"), { kind: "done", fileId: "f" }, 100)).toEqual({ state: "done", fileId: "f", message: null });
     expect(applyResult(it_("1", { attempts: 1 }), { kind: "retry", afterMs: 2000, message: "m" }, 100)).toEqual({ state: "queued", attempts: 2, nextAttemptAt: 2100, message: "m" });
-    expect(applyResult(it_("1"), { kind: "failed", message: "x" }, 100)).toEqual({ state: "failed", message: "x" });
+    expect(applyResult(it_("1"), { kind: "failed", message: "x" }, 100)).toEqual({ state: "failed", message: "x", toldAt: 0 });
   });
   it("pickRunnable: at most two, due, not running, oldest first", () => {
     const items = [it_("3"), it_("1"), it_("2", { nextAttemptAt: 500 }), it_("4", { state: "done" }), it_("5")];

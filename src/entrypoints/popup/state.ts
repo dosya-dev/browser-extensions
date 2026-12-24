@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { browser } from "wxt/browser";
 import { send, type PopupState } from "../../lib/messages";
 import { createClient } from "../../lib/api/client";
@@ -16,7 +16,8 @@ export function usePopupState() {
   return { state, reload };
 }
 
-const FOLDERS_TTL_MS = 60 * 60_000;
+/** A list this old is still worth showing until the new one is there. */
+const FOLDERS_SHOWN_MS = 60 * 60_000;
 
 export interface UseFolders {
   workspaces: Workspace[];
@@ -25,26 +26,34 @@ export interface UseFolders {
   createFolder(workspaceId: string, parentId: string | null, name: string): Promise<Folder>;
 }
 
-/** The popup's folder picker: one workspace list plus a cached, per-workspace folder tree. */
+/** The popup's folder picker: one workspace list plus each workspace's folders. The ones it knew
+ *  last time are there at once, and dosya is always asked for the ones there are now. */
 export function useFolders(workspaceId: string | null): UseFolders {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { void listWorkspaces(popupClient).then(setWorkspaces); }, []);
+  useEffect(() => { listWorkspaces(popupClient).then(setWorkspaces, () => undefined); }, []);
 
+  /** Counts up with every load: an answer that was overtaken is neither shown nor kept. */
+  const round = useRef(0);
   const loadFolders = useCallback(async (id: string) => {
+    const mine = ++round.current;
     const key = `folders:${id}`;
     setLoading(true);
     try {
       const stored = (await browser.storage.local.get(key)) as Record<string, { folders: Folder[]; cachedAt: number } | undefined>;
       const cached = stored[key];
-      if (cached && Date.now() - cached.cachedAt < FOLDERS_TTL_MS) { setFolders(cached.folders); return; }
+      if (mine !== round.current) return;
+      setFolders(cached && Date.now() - cached.cachedAt < FOLDERS_SHOWN_MS ? cached.folders : []);
       const list = await listFolders(popupClient, id);
-      await browser.storage.local.set({ [key]: { folders: list, cachedAt: Date.now() } });
+      if (mine !== round.current) return;
       setFolders(list);
+      await browser.storage.local.set({ [key]: { folders: list, cachedAt: Date.now() } });
+    } catch {
+      // No answer: what is shown stays.
     } finally {
-      setLoading(false);
+      if (mine === round.current) setLoading(false);
     }
   }, []);
 
@@ -56,7 +65,7 @@ export function useFolders(workspaceId: string | null): UseFolders {
   const create = useCallback(async (wsId: string, parentId: string | null, name: string) => {
     const folder = await createFolderRoute(popupClient, wsId, parentId, name);
     await browser.storage.local.remove(`folders:${wsId}`);
-    if (wsId === workspaceId) await loadFolders(wsId);
+    if (wsId === workspaceId) void loadFolders(wsId);
     return folder;
   }, [workspaceId, loadFolders]);
 

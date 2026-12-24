@@ -1,13 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Folder as FolderIcon, Search, Plus } from "lucide-react";
 import type { Destination } from "../../../lib/messages";
 import { getRecentFolders } from "../../../lib/store/prefs";
+import { ApiError } from "../../../lib/api/client";
 import { useFolders } from "../state";
+
+/** The server's own words when it refused, as with a name it does not take. */
+function whyNotCreated(e: unknown): string {
+  const fallback = "Could not create the folder, try again";
+  if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500) return fallback;
+  try { return (JSON.parse(e.body) as { error?: string }).error || fallback; } catch { return fallback; }
+}
 
 export default function FolderPicker({ destination, onChoose, onClose }: { destination: Destination; onChoose: (d: Destination) => void; onClose: () => void }) {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(destination.workspaceId);
   const [search, setSearch] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** The state above disables the button only after the next paint; a double click is faster. */
+  const busy = useRef(false);
   const [recent, setRecent] = useState<Destination[]>([]);
   const { workspaces, folders, createFolder } = useFolders(selectedWorkspaceId);
 
@@ -33,11 +45,16 @@ export default function FolderPicker({ destination, onChoose, onClose }: { desti
 
   async function handleCreate() {
     const name = newFolderName.trim();
-    if (!name) return;
-    const parentId = selectedWorkspaceId === destination.workspaceId ? destination.folderId : null;
-    const folder = await createFolder(selectedWorkspaceId, parentId, name);
-    setNewFolderName("");
-    onChoose({ workspaceId: selectedWorkspaceId, workspaceName, folderId: folder.id, folderName: folder.name });
+    if (!name || busy.current) return;
+    busy.current = true;
+    setCreating(true); setProblem(null);
+    try {
+      const parentId = selectedWorkspaceId === destination.workspaceId ? destination.folderId : null;
+      const folder = await createFolder(selectedWorkspaceId, parentId, name);
+      setNewFolderName("");
+      onChoose({ workspaceId: selectedWorkspaceId, workspaceName, folderId: folder.id, folderName: folder.name });
+    } catch (e) { setProblem(whyNotCreated(e)); }
+    finally { busy.current = false; setCreating(false); }
   }
 
   return (
@@ -81,8 +98,8 @@ export default function FolderPicker({ destination, onChoose, onClose }: { desti
                   onClick={() => onChoose(r)}
                   className="flex items-center gap-2 h-9 px-2 rounded-lg bg-transparent border-none text-left cursor-pointer"
                 >
-                  <FolderIcon size={15} className="text-[#6b6b6b]" aria-hidden="true" />
-                  <span>{r.workspaceName} / {r.folderName}</span>
+                  <FolderIcon size={15} className="text-[#6b6b6b] shrink-0" aria-hidden="true" />
+                  <span className="line-clamp-2 break-words" title={`${r.workspaceName} / ${r.folderName}`}>{r.workspaceName} / {r.folderName}</span>
                 </button>
               ))}
             </>
@@ -96,12 +113,13 @@ export default function FolderPicker({ destination, onChoose, onClose }: { desti
               onClick={() => onChoose({ workspaceId: selectedWorkspaceId, workspaceName, folderId: f.id, folderName: f.name })}
               className="flex items-center gap-2 h-9 px-2 rounded-lg bg-transparent border-none text-left cursor-pointer"
             >
-              <FolderIcon size={15} className="text-[#6b6b6b]" aria-hidden="true" />
-              <span>{f.name}</span>
+              <FolderIcon size={15} className="text-[#6b6b6b] shrink-0" aria-hidden="true" />
+              <span className="line-clamp-2 break-words" title={f.name}>{f.name}</span>
             </button>
           ))}
         </div>
 
+        {problem && <p role="alert" className="m-0 text-xs text-[#b42318] break-words">{problem}</p>}
         <div className="flex items-center gap-2">
           <input
             value={newFolderName}
@@ -113,7 +131,7 @@ export default function FolderPicker({ destination, onChoose, onClose }: { desti
             type="button"
             aria-label="New folder"
             onClick={() => { void handleCreate(); }}
-            disabled={newFolderName.trim() === ""}
+            disabled={creating || newFolderName.trim() === ""}
             className="w-9 h-9 border-none rounded-[10px] bg-[#18181b] text-[#fafafa] cursor-pointer flex items-center justify-center disabled:opacity-40"
           >
             <Plus size={16} aria-hidden="true" />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Globe, Link2, Loader2 } from "lucide-react";
 import { send, type SaveItem } from "../../../lib/messages";
 import { copyNow } from "../../../lib/clipboard";
+import { LINK_UNCONFIRMED } from "../../../lib/api/routes";
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -11,10 +12,16 @@ function formatBytes(bytes: number): string {
 
 type Expiry = 7 | 30 | null;
 
-async function requestLink(p: { itemId: string; expiresDays: Expiry }): Promise<string> {
-  const reply = await send({ type: "copy-link", itemId: p.itemId, expiresDays: p.expiresDays });
-  if (!("url" in reply)) throw new Error("Could not create a link");
-  return reply.url;
+const LINK_FAILED = "Could not create a link";
+const LINK_MAY_EXIST = "We could not confirm the link. Check Shared in dosya before you try again.";
+const CLIPBOARD_REFUSED = "Safari would not let that click reach the clipboard. The link is ready:";
+
+async function requestLink(p: { itemId: string; expiresDays: Expiry; again: boolean }): Promise<string> {
+  // No reply means the background was stopped while it waited, so nobody knows either.
+  const reply = await send({ type: "copy-link", itemId: p.itemId, expiresDays: p.expiresDays, ...(p.again && { again: true }) }).catch(() => null);
+  if (reply && "url" in reply) return reply.url;
+  const mayExist = !reply || ("error" in reply && String(reply.error).includes(LINK_UNCONFIRMED));
+  throw new Error(mayExist ? LINK_MAY_EXIST : LINK_FAILED);
 }
 
 /** Safari only honours a clipboard write made inside the click itself, so the write is
@@ -32,31 +39,48 @@ async function writeToClipboard(text: Promise<string>): Promise<void> {
 
 export default function ShareDialog({ item, onClose }: { item: SaveItem; onClose: () => void }) {
   const [expiry, setExpiry] = useState<Expiry>(7);
-  const [copied, setCopied] = useState(false);
+  // A link belongs to the file and the expiry it was made for, and so do "Copied" and the
+  // notice. Links are kept while the dialog is open, so the next click copies the same one.
+  // The background keeps them a little longer, for a dialog that was closed and opened again.
+  const key = `${item.id}:${expiry}`;
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ key: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const copiedTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const url = links[key];
+  const error = notice?.key === key ? notice.text : null;
 
   useEffect(() => () => { if (copiedTimeout.current) clearTimeout(copiedTimeout.current); }, []);
 
+  function showCopied() {
+    setNotice(null);
+    setCopied(key);
+    if (copiedTimeout.current) clearTimeout(copiedTimeout.current);
+    copiedTimeout.current = setTimeout(() => setCopied(null), 2000);
+  }
+
+  /** The text is here already, so it is copied inside the click, which every browser allows. */
+  async function copyAgain(link: string) {
+    if (await copyNow(link)) showCopied();
+    else setNotice({ key, text: CLIPBOARD_REFUSED });
+  }
+
   async function copyLink() {
     if (busy) return;
+    if (url) return copyAgain(url);
     setBusy(true);
-    setError(null);
-    const pending = requestLink({ itemId: item.id, expiresDays: expiry });
+    setNotice(null);
+    const pending = requestLink({ itemId: item.id, expiresDays: expiry, again: error === LINK_MAY_EXIST });
+    const written = writeToClipboard(pending).then(() => true, () => false);
     try {
-      await writeToClipboard(pending);
-      setUrl(await pending);
-      setCopied(true);
-      if (copiedTimeout.current) clearTimeout(copiedTimeout.current);
-      copiedTimeout.current = setTimeout(() => setCopied(false), 2000);
+      const made = await pending;
+      setLinks((all) => ({ ...all, [key]: made }));
+      // When the browser refused the clipboard the link still exists, so it is shown for a manual copy.
+      if (await written) showCopied();
+      else setNotice({ key, text: CLIPBOARD_REFUSED });
     } catch (e) {
-      // Either the link could not be made, or the browser refused the clipboard: in the
-      // second case the link still exists, so show it for a manual copy.
-      const made = await pending.catch(() => null);
-      if (made) setUrl(made);
-      setError(made ? "Safari would not let that click reach the clipboard. The link is ready:" : (e instanceof Error ? e.message : "Could not create a link"));
+      setNotice({ key, text: e instanceof Error ? e.message : LINK_FAILED });
     } finally {
       setBusy(false);
     }
@@ -97,7 +121,8 @@ export default function ShareDialog({ item, onClose }: { item: SaveItem; onClose
                 type="button"
                 aria-pressed={expiry === value}
                 onClick={() => setExpiry(value)}
-                className={`h-9 border-none ${i > 0 ? "border-l border-l-[#e4e4e4]" : ""} cursor-pointer ${expiry === value ? "bg-[#18181b] text-[#fafafa] font-semibold" : "bg-transparent text-[#181818]"}`}
+                disabled={busy}
+                className={`h-9 border-none ${i > 0 ? "border-l border-l-[#e4e4e4]" : ""} cursor-pointer disabled:cursor-progress ${expiry === value ? "bg-[#18181b] text-[#fafafa] font-semibold" : "bg-transparent text-[#181818]"}`}
               >
                 {text}
               </button>
@@ -117,7 +142,7 @@ export default function ShareDialog({ item, onClose }: { item: SaveItem; onClose
             />
             <button
               type="button"
-              onClick={() => { void copyNow(url).then((ok) => { if (ok) { setCopied(true); setError(null); } }); }}
+              onClick={() => { void copyAgain(url); }}
               className="shrink-0 h-9 px-3 rounded-[10px] border border-[#e4e4e4] bg-white text-xs font-medium cursor-pointer"
             >
               Copy
@@ -136,7 +161,7 @@ export default function ShareDialog({ item, onClose }: { item: SaveItem; onClose
             className="flex-grow-[2] flex items-center justify-center gap-2 h-[42px] border-none rounded-[10px] bg-[#18181b] text-[#fafafa] font-semibold cursor-pointer disabled:cursor-progress disabled:opacity-80"
           >
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
-            {busy ? "Creating link" : copied ? "Copied" : "Copy link"}
+            {busy ? "Creating link" : copied === key ? "Copied" : "Copy link"}
           </button>
         </div>
       </div>

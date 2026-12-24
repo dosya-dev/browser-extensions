@@ -3,9 +3,9 @@ import { APP_BASE, API_BASE, type Client as ClientName } from "../config";
 import { createPkce } from "../pkce";
 import { exchangeCode, logout } from "../api/routes";
 import type { Client } from "../api/client";
-import { saveTokens, clearTokens, loadTokens } from "../store/auth-store";
-import { getPendingPkce, setPendingPkce, clearAll as clearPrefs } from "../store/prefs";
-import { clearAll as clearItems } from "../store/items";
+import { clearAfterSignOut, forgetAccount, isSomeoneElse, signInAs } from "../store/auth-store";
+import { getPendingPkce, setPendingPkce } from "../store/prefs";
+import { forgetLinks } from "../store/links";
 
 export function buildConsentUrl(p: { client: string; challenge: string; state: string; redirectUri: string }): string {
   const u = new URL(`${APP_BASE}/connect/extension`);
@@ -25,12 +25,24 @@ async function defaultLaunch(url: string): Promise<string | null> {
 async function openInTab(url: string): Promise<string | null> {
   await browser.tabs.create({ url }); return null; // the done page's content script finishes the flow
 }
+/** What an account leaves outside the database: cached folder trees and the sites that wait for a
+ *  permission. The browser rebuilds the one and asks again for the other, so a storage that
+ *  does not answer must not keep anybody from signing out. */
+async function clearCaches(): Promise<void> {
+  try {
+    const all = await browser.storage.local.get(null);
+    const keys = Object.keys(all).filter((k) => k.startsWith("folders:") || k === "blockedOrigins");
+    if (keys.length) await browser.storage.local.remove(keys);
+  } catch { /* nothing in there opens an account */ }
+}
 export async function completeSignIn(cb: { code: string; state: string }, base = API_BASE): Promise<{ ok: true } | { ok: false; error: string }> {
   const pending = await getPendingPkce();
   if (!pending || pending.state !== cb.state) return { ok: false, error: "Sign-in did not match the request that started it" };
   try {
     const t = await exchangeCode(base, { code: cb.code, verifier: pending.verifier, client: pending.client });
-    await saveTokens(t); await setPendingPkce(null);
+    await forgetLinks().catch(() => undefined); // it may be another person than before
+    if (await isSomeoneElse(t.user)) await clearCaches();
+    await signInAs(t); await setPendingPkce(null);
     return { ok: true };
   } catch (e) { await setPendingPkce(null); return { ok: false, error: e instanceof Error ? e.message : "Sign-in failed" }; }
 }
@@ -48,16 +60,20 @@ export async function startSignIn(deps: { client: ClientName; launch?: (url: str
   const q = new URL(callback).searchParams;
   return completeSignIn({ code: q.get("code") ?? "", state: q.get("state") ?? "" }, deps.base);
 }
-/** Signing out leaves nothing of the account behind: no tokens, no destination or recent
- *  folders, no cached folder trees, no blocked-origin list, no pending sign-in, no captures. */
+/** Signing out leaves nothing of the account behind: no tokens, no links, no destination
+ *  or recent folders, no cached folder trees, no blocked-origin list, no pending sign-in, no captures.
+ *  The tokens go last on this computer, so a sign-out that is cut short can be done again. */
 export async function signOut(c: Client): Promise<void> {
-  const t = await loadTokens();
-  if (t) await logout(c, t.refreshToken);
-  await clearTokens();
-  await setPendingPkce(null);
-  await clearPrefs();
-  await clearItems();
-  const all = await browser.storage.local.get(null);
-  const keys = Object.keys(all).filter((k) => k.startsWith("folders:") || k === "blockedOrigins");
-  if (keys.length) await browser.storage.local.remove(keys);
+  await setPendingPkce(null).catch(() => undefined);
+  await forgetLinks().catch(() => undefined);
+  await clearCaches();
+  const refreshToken = await forgetAccount();
+  // Then the server, and nobody waits for its answer: without a network it never comes, and
+  // the person who closes the browser now has to be signed out all the same.
+  if (refreshToken) void logout(c, refreshToken);
+}
+/** A capture or a folder list that was on its way during a sign-out can be stored just after it,
+ *  and the browser can stop the background before anything notices. So every start looks again. */
+export async function clearLeftovers(): Promise<void> {
+  if (await clearAfterSignOut()) await clearCaches();
 }

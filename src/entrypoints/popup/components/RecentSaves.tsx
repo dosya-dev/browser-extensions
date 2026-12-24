@@ -1,6 +1,8 @@
 import type React from "react";
 import { FileText, Image as ImageIcon, Check, RefreshCw, Link2 } from "lucide-react";
 import type { SaveItem } from "../../../lib/messages";
+import { EXPIRED } from "../../../lib/store/items";
+import { reason } from "../../../lib/background/reasons";
 import { APP_BASE, isAppStoreBuild } from "../../../lib/config";
 
 function relativeTime(ts: number): string {
@@ -29,7 +31,8 @@ function Body({ item, retryable, children }: { item: SaveItem; retryable: boolea
 export const fileViewUrl = (fileId: string) => `${APP_BASE}/files?view=${encodeURIComponent(fileId)}`;
 
 function Row({ item, onCopyLink, onRetry }: { item: SaveItem; onCopyLink: (item: SaveItem) => void; onRetry: (itemId: string) => void }) {
-  const retryable = item.state === "failed" || (item.state === "queued" && item.nextAttemptAt > Date.now());
+  const refused = item.state === "failed";
+  const retryable = (refused && item.message !== EXPIRED) || (item.state === "queued" && item.nextAttemptAt > Date.now());
   const isDone = item.state === "done";
   return (
     <div className={`flex items-center gap-2.5 py-2 px-1.5 rounded-[10px] ${isDone ? "bg-white border border-[#e4e4e4]" : ""}`}>
@@ -45,10 +48,12 @@ function Row({ item, onCopyLink, onRetry }: { item: SaveItem; onCopyLink: (item:
         </div>
         <div className="flex-grow min-w-0 flex flex-col gap-px">
           <span className="font-medium whitespace-nowrap overflow-hidden text-ellipsis group-hover:underline group-hover:decoration-[#a1a1a1] underline-offset-2">{item.filename}</span>
-          {retryable ? (
+          {refused ? (
+            <span className="text-[11px] text-[#b42318]">{item.message ? `Not saved · ${reason(item.message)}` : "Not saved"}</span>
+          ) : retryable ? (
             <span className="text-[11px] text-[#b45309]">{item.message ?? "Waiting"} · retrying</span>
           ) : (
-            <span className="text-[11px] text-[#6b6b6b]">{item.folderName ?? "Folder"} · {relativeTime(item.createdAt)}</span>
+            <span className="line-clamp-4 break-words text-[11px] text-[#6b6b6b]" title={item.folderName}>{item.folderName ?? "Folder"} · {relativeTime(item.createdAt)}</span>
           )}
         </div>
       </Body>

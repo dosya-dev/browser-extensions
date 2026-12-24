@@ -13,8 +13,6 @@ export async function rememberFolder(d: Destination): Promise<void> {
   const cur = (await getRecentFolders()).filter((x) => x.folderId !== d.folderId || x.workspaceId !== d.workspaceId);
   await set("recentFolders", [d, ...cur].slice(0, 5));
 }
-/** Drops the destination and the recent folders, for sign-out. */
-export const clearAll = () => withStore("prefs", "readwrite", (s) => request(s.clear()).then(() => undefined));
 export const SIGN_IN_PENDING_MS = 5 * 60_000;
 export interface PendingPkce { verifier: string; state: string; client: string; startedAt: number }
 export async function setPendingPkce(p: PendingPkce | null): Promise<void> {
